@@ -6,17 +6,17 @@ Has no knowledge of HTTP — that belongs in the router layer.
 
 from uuid import UUID
 
-from app.models.session import SessionResponse
+from app.models.session import Session, WebhookRequest, WebhookRequestResponse, SessionResponse
 from app.storage.base import SessionRepository
 
 
 class SessionService:
-    """Handles session lifecycle: create, retrieve, delete."""
+    """Handles session lifecycle: create, retrieve, delete, and request recording."""
 
     def __init__(self, repository: SessionRepository) -> None:
         self._repo = repository
 
-    def _build_response(self, session, base_url: str) -> SessionResponse:
+    def _build_session_response(self, session: Session, base_url: str) -> SessionResponse:
         """Convert internal Session to API response, injecting the webhook URL."""
         return SessionResponse(
             id=session.id,
@@ -28,11 +28,52 @@ class SessionService:
     async def create_session(self, base_url: str) -> SessionResponse:
         """Create a new session and return the API response with the webhook URL."""
         session = await self._repo.create_session()
-        return self._build_response(session, base_url)
+        return self._build_session_response(session, base_url)
 
     async def get_session(self, session_id: UUID, base_url: str) -> SessionResponse:
         """Return session info or raise ValueError if it does not exist."""
         session = await self._repo.get_session(session_id)
         if session is None:
             raise ValueError(f"Session {session_id} not found")
-        return self._build_response(session, base_url)
+        return self._build_session_response(session, base_url)
+
+    async def delete_session(self, session_id: UUID) -> None:
+        """Delete session and all its requests, or raise ValueError if not found."""
+        deleted = await self._repo.delete_session(session_id)
+        if not deleted:
+            raise ValueError(f"Session {session_id} not found")
+
+    async def record_request(
+        self,
+        session_id: UUID,
+        method: str,
+        headers: dict[str, str],
+        body: bytes,
+    ) -> None:
+        """Record an incoming HTTP request against the session.
+
+        Decodes body as UTF-8 with replacement chars for non-text bytes so
+        binary payloads don't break the JSON response.
+        """
+        req = WebhookRequest(
+            method=method,
+            headers=headers,
+            body=body.decode("utf-8", errors="replace"),
+            content_type=headers.get("content-type"),
+        )
+        found = await self._repo.add_request(session_id, req)
+        if not found:
+            raise ValueError(f"Session {session_id} not found")
+
+    async def get_requests(self, session_id: UUID) -> list[WebhookRequestResponse]:
+        """Return all recorded requests for the session, or raise ValueError if not found."""
+        requests = await self._repo.get_requests(session_id)
+        if requests is None:
+            raise ValueError(f"Session {session_id} not found")
+        return [WebhookRequestResponse(**r.model_dump()) for r in requests]
+
+    async def clear_requests(self, session_id: UUID) -> None:
+        """Clear all recorded requests for the session, or raise ValueError if not found."""
+        cleared = await self._repo.clear_requests(session_id)
+        if not cleared:
+            raise ValueError(f"Session {session_id} not found")

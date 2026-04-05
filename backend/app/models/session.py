@@ -1,7 +1,7 @@
 """Pydantic models for sessions and webhook requests.
 
-Internal models (Session) are used for storage.
-Response models (SessionResponse) are the API contract — never expose
+Internal models (Session, WebhookRequest) are used for storage.
+Response models (*Response) are the API contract — never expose
 internal fields that aren't part of the public contract.
 """
 
@@ -27,3 +27,25 @@ class SessionResponse(BaseModel):
     url: str
     created_at: datetime
     request_count: int
+
+
+class WebhookRequest(BaseModel):
+    """Internal model for a single recorded HTTP request."""
+
+    id: UUID = Field(default_factory=uuid4)
+    received_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    method: str
+    headers: dict[str, str]
+    body: str  # Raw body decoded as UTF-8; replacement char used for non-text bytes
+    content_type: str | None = None
+
+
+class WebhookRequestResponse(BaseModel):
+    """API response model for a single recorded webhook request."""
+
+    id: UUID
+    received_at: datetime
+    method: str
+    headers: dict[str, str]
+    body: str
+    content_type: str | None

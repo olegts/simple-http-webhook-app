@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.models.session import Session
+from app.models.session import Session, WebhookRequest
 from app.services.session_service import SessionService
 
 
@@ -32,9 +32,7 @@ class TestCreateSession:
 
         result = await service.create_session(base_url="http://localhost:8000")
 
-        expected_url = (
-            f"http://localhost:8000/api/v1/sessions/{session.id}/requests"
-        )
+        expected_url = f"http://localhost:8000/api/v1/sessions/{session.id}/requests"
         assert result.url == expected_url
 
     async def test_url_uses_provided_base_url(self) -> None:
@@ -86,3 +84,125 @@ class TestGetSession:
 
         with pytest.raises(ValueError, match="not found"):
             await service.get_session(uuid4(), base_url="http://localhost:8000")
+
+
+class TestDeleteSession:
+    async def test_succeeds_when_session_exists(self) -> None:
+        mock_repo = AsyncMock()
+        mock_repo.delete_session.return_value = True
+        service = SessionService(repository=mock_repo)
+
+        await service.delete_session(uuid4())  # must not raise
+
+        mock_repo.delete_session.assert_called_once()
+
+    async def test_raises_value_error_when_not_found(self) -> None:
+        mock_repo = AsyncMock()
+        mock_repo.delete_session.return_value = False
+        service = SessionService(repository=mock_repo)
+
+        with pytest.raises(ValueError, match="not found"):
+            await service.delete_session(uuid4())
+
+
+class TestRecordRequest:
+    async def test_stores_request_successfully(self) -> None:
+        mock_repo = AsyncMock()
+        mock_repo.add_request.return_value = True
+        service = SessionService(repository=mock_repo)
+
+        await service.record_request(uuid4(), method="POST", headers={}, body=b"hello")
+
+        mock_repo.add_request.assert_called_once()
+
+    async def test_decodes_body_as_utf8(self) -> None:
+        mock_repo = AsyncMock()
+        mock_repo.add_request.return_value = True
+        service = SessionService(repository=mock_repo)
+        session_id = uuid4()
+
+        await service.record_request(session_id, method="POST", headers={}, body=b"hello")
+
+        stored_req: WebhookRequest = mock_repo.add_request.call_args[0][1]
+        assert stored_req.body == "hello"
+
+    async def test_uses_replacement_char_for_non_utf8_bytes(self) -> None:
+        """Binary bodies must not raise — UTF-8 replacement chars used instead."""
+        mock_repo = AsyncMock()
+        mock_repo.add_request.return_value = True
+        service = SessionService(repository=mock_repo)
+
+        # Must not raise for invalid UTF-8 bytes
+        await service.record_request(uuid4(), method="POST", headers={}, body=b"\xff\xfe")
+
+    async def test_extracts_content_type_from_headers(self) -> None:
+        mock_repo = AsyncMock()
+        mock_repo.add_request.return_value = True
+        service = SessionService(repository=mock_repo)
+
+        await service.record_request(
+            uuid4(),
+            method="POST",
+            headers={"content-type": "application/json"},
+            body=b"{}",
+        )
+
+        stored_req: WebhookRequest = mock_repo.add_request.call_args[0][1]
+        assert stored_req.content_type == "application/json"
+
+    async def test_raises_value_error_when_session_not_found(self) -> None:
+        mock_repo = AsyncMock()
+        mock_repo.add_request.return_value = False
+        service = SessionService(repository=mock_repo)
+
+        with pytest.raises(ValueError, match="not found"):
+            await service.record_request(uuid4(), method="POST", headers={}, body=b"x")
+
+
+class TestGetRequests:
+    async def test_returns_list_of_responses(self) -> None:
+        req = WebhookRequest(method="POST", headers={}, body="x")
+        mock_repo = AsyncMock()
+        mock_repo.get_requests.return_value = [req]
+        service = SessionService(repository=mock_repo)
+
+        result = await service.get_requests(uuid4())
+
+        assert len(result) == 1
+        assert result[0].id == req.id
+
+    async def test_returns_empty_list_for_session_with_no_requests(self) -> None:
+        mock_repo = AsyncMock()
+        mock_repo.get_requests.return_value = []
+        service = SessionService(repository=mock_repo)
+
+        result = await service.get_requests(uuid4())
+
+        assert result == []
+
+    async def test_raises_value_error_when_session_not_found(self) -> None:
+        mock_repo = AsyncMock()
+        mock_repo.get_requests.return_value = None
+        service = SessionService(repository=mock_repo)
+
+        with pytest.raises(ValueError, match="not found"):
+            await service.get_requests(uuid4())
+
+
+class TestClearRequests:
+    async def test_succeeds_when_session_exists(self) -> None:
+        mock_repo = AsyncMock()
+        mock_repo.clear_requests.return_value = True
+        service = SessionService(repository=mock_repo)
+
+        await service.clear_requests(uuid4())  # must not raise
+
+        mock_repo.clear_requests.assert_called_once()
+
+    async def test_raises_value_error_when_session_not_found(self) -> None:
+        mock_repo = AsyncMock()
+        mock_repo.clear_requests.return_value = False
+        service = SessionService(repository=mock_repo)
+
+        with pytest.raises(ValueError, match="not found"):
+            await service.clear_requests(uuid4())

@@ -6,8 +6,7 @@ Tests storage behaviour in isolation — no HTTP layer involved.
 import asyncio
 from uuid import uuid4
 
-import pytest
-
+from app.models.session import WebhookRequest
 from app.storage.memory import InMemorySessionRepository
 
 
@@ -40,7 +39,6 @@ class TestCreateSession:
         repo = InMemorySessionRepository()
         sessions = await asyncio.gather(*[repo.create_session() for _ in range(20)])
         ids = {s.id for s in sessions}
-        # All 20 concurrent creates must result in 20 unique sessions stored
         assert len(ids) == 20
         for session in sessions:
             stored = await repo.get_session(session.id)
@@ -78,3 +76,110 @@ class TestDeleteSession:
         session = await repo.create_session()
         await repo.delete_session(session.id)
         assert await repo.get_session(session.id) is None
+
+    async def test_requests_cleaned_up_on_delete(self) -> None:
+        """Deleting a session must also remove its requests from internal storage."""
+        repo = InMemorySessionRepository()
+        session = await repo.create_session()
+        req = WebhookRequest(method="POST", headers={}, body="test")
+        await repo.add_request(session.id, req)
+        await repo.delete_session(session.id)
+        # After delete, get_requests must return None (session gone)
+        assert await repo.get_requests(session.id) is None
+
+
+class TestAddRequest:
+    async def test_returns_true_for_existing_session(self) -> None:
+        repo = InMemorySessionRepository()
+        session = await repo.create_session()
+        req = WebhookRequest(method="POST", headers={}, body="hello")
+        result = await repo.add_request(session.id, req)
+        assert result is True
+
+    async def test_returns_false_for_unknown_session(self) -> None:
+        repo = InMemorySessionRepository()
+        req = WebhookRequest(method="POST", headers={}, body="hello")
+        result = await repo.add_request(uuid4(), req)
+        assert result is False
+
+    async def test_increments_request_count(self) -> None:
+        repo = InMemorySessionRepository()
+        session = await repo.create_session()
+        req = WebhookRequest(method="POST", headers={}, body="x")
+        await repo.add_request(session.id, req)
+        stored = await repo.get_session(session.id)
+        assert stored is not None
+        assert stored.request_count == 1
+
+    async def test_multiple_requests_accumulate_count(self) -> None:
+        repo = InMemorySessionRepository()
+        session = await repo.create_session()
+        for _ in range(3):
+            await repo.add_request(session.id, WebhookRequest(method="POST", headers={}, body="x"))
+        stored = await repo.get_session(session.id)
+        assert stored is not None
+        assert stored.request_count == 3
+
+
+class TestGetRequests:
+    async def test_returns_empty_list_for_new_session(self) -> None:
+        repo = InMemorySessionRepository()
+        session = await repo.create_session()
+        result = await repo.get_requests(session.id)
+        assert result == []
+
+    async def test_returns_none_for_unknown_session(self) -> None:
+        repo = InMemorySessionRepository()
+        result = await repo.get_requests(uuid4())
+        assert result is None
+
+    async def test_returns_stored_requests(self) -> None:
+        repo = InMemorySessionRepository()
+        session = await repo.create_session()
+        req = WebhookRequest(method="POST", headers={"x-test": "1"}, body="payload")
+        await repo.add_request(session.id, req)
+        result = await repo.get_requests(session.id)
+        assert result is not None
+        assert len(result) == 1
+        assert result[0].id == req.id
+
+    async def test_returns_copy_not_internal_reference(self) -> None:
+        """Mutations to the returned list must not affect internal storage."""
+        repo = InMemorySessionRepository()
+        session = await repo.create_session()
+        await repo.add_request(session.id, WebhookRequest(method="POST", headers={}, body="x"))
+        result = await repo.get_requests(session.id)
+        assert result is not None
+        result.clear()
+        # Internal list must be unaffected
+        stored = await repo.get_requests(session.id)
+        assert stored is not None
+        assert len(stored) == 1
+
+
+class TestClearRequests:
+    async def test_returns_true_for_existing_session(self) -> None:
+        repo = InMemorySessionRepository()
+        session = await repo.create_session()
+        assert await repo.clear_requests(session.id) is True
+
+    async def test_returns_false_for_unknown_session(self) -> None:
+        repo = InMemorySessionRepository()
+        assert await repo.clear_requests(uuid4()) is False
+
+    async def test_removes_all_requests(self) -> None:
+        repo = InMemorySessionRepository()
+        session = await repo.create_session()
+        await repo.add_request(session.id, WebhookRequest(method="POST", headers={}, body="x"))
+        await repo.clear_requests(session.id)
+        result = await repo.get_requests(session.id)
+        assert result == []
+
+    async def test_resets_request_count_to_zero(self) -> None:
+        repo = InMemorySessionRepository()
+        session = await repo.create_session()
+        await repo.add_request(session.id, WebhookRequest(method="POST", headers={}, body="x"))
+        await repo.clear_requests(session.id)
+        stored = await repo.get_session(session.id)
+        assert stored is not None
+        assert stored.request_count == 0

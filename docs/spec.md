@@ -54,7 +54,7 @@
 
 ---
 
-### `DELETE /sessions/{session_id}` — Delete session 🔵
+### `DELETE /sessions/{session_id}` — Delete session ✅
 
 **Request**: UUID path parameter, no body.
 
@@ -69,7 +69,7 @@
 
 ## Requests (Webhook Recording)
 
-### `POST /sessions/{session_id}/requests` — Record incoming webhook 🔵
+### `POST /sessions/{session_id}/requests` — Record incoming webhook ✅
 
 **Purpose**: Webhook receive endpoint — point any HTTP client here to record its request.
 
@@ -90,7 +90,7 @@
 
 ---
 
-### `GET /sessions/{session_id}/requests` — List recorded requests 🔵
+### `GET /sessions/{session_id}/requests` — List recorded requests ✅
 
 **Request**: UUID path parameter, no body.
 
@@ -113,7 +113,7 @@
 
 ---
 
-### `DELETE /sessions/{session_id}/requests` — Clear all requests 🔵
+### `DELETE /sessions/{session_id}/requests` — Clear all requests ✅
 
 **Request**: UUID path parameter, no body.
 
@@ -132,7 +132,7 @@
 |----------|---------|---------------|-------------|----------|
 | `POST /sessions` | ✅ | ✅ | ✅ | 100% |
 | `GET /sessions/{id}` | ✅ | ✅ | ✅ | 100% |
-| `DELETE /sessions/{id}` | ✅ | 🔵 | 🔵 | — |
-| `POST /sessions/{id}/requests` | ✅ | 🔵 | 🔵 | — |
-| `GET /sessions/{id}/requests` | ✅ | 🔵 | 🔵 | — |
-| `DELETE /sessions/{id}/requests` | ✅ | 🔵 | 🔵 | — |
+| `DELETE /sessions/{id}` | ✅ | ✅ | ✅ | 100% |
+| `POST /sessions/{id}/requests` | ✅ | ✅ | ✅ | 100% |
+| `GET /sessions/{id}/requests` | ✅ | ✅ | ✅ | 100% |
+| `DELETE /sessions/{id}/requests` | ✅ | ✅ | ✅ | 100% |
