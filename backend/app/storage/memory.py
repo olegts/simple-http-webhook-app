@@ -66,7 +66,7 @@ class InMemorySessionRepository:
             return list(self._requests[session_id])
 
     async def clear_requests(self, session_id: UUID) -> bool:
-        """Clear all requests and reset request_count. Returns True if session existed."""
+        """Clear all requests and reset request_count. Returns True if existed."""
         async with self._lock:
             if session_id not in self._sessions:
                 return False

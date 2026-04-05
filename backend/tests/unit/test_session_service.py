@@ -121,7 +121,9 @@ class TestRecordRequest:
         service = SessionService(repository=mock_repo)
         session_id = uuid4()
 
-        await service.record_request(session_id, method="POST", headers={}, body=b"hello")
+        await service.record_request(
+            session_id, method="POST", headers={}, body=b"hello"
+        )
 
         stored_req: WebhookRequest = mock_repo.add_request.call_args[0][1]
         assert stored_req.body == "hello"
@@ -133,7 +135,9 @@ class TestRecordRequest:
         service = SessionService(repository=mock_repo)
 
         # Must not raise for invalid UTF-8 bytes
-        await service.record_request(uuid4(), method="POST", headers={}, body=b"\xff\xfe")
+        await service.record_request(
+            uuid4(), method="POST", headers={}, body=b"\xff\xfe"
+        )
 
     async def test_extracts_content_type_from_headers(self) -> None:
         mock_repo = AsyncMock()

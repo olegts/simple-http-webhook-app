@@ -8,8 +8,16 @@ import json
 from typing import Any
 from uuid import UUID
 
-from app.models.session import Session, WebhookRequest, WebhookRequestResponse, SessionResponse
+from app.core.logging import get_logger
+from app.models.session import (
+    Session,
+    SessionResponse,
+    WebhookRequest,
+    WebhookRequestResponse,
+)
 from app.storage.base import SessionRepository
+
+logger = get_logger(__name__)
 
 
 def _parse_json_body(body: str, content_type: str | None) -> Any | None:
@@ -32,7 +40,9 @@ class SessionService:
     def __init__(self, repository: SessionRepository) -> None:
         self._repo = repository
 
-    def _build_session_response(self, session: Session, base_url: str) -> SessionResponse:
+    def _build_session_response(
+        self, session: Session, base_url: str
+    ) -> SessionResponse:
         """Convert internal Session to API response, injecting the webhook URL."""
         return SessionResponse(
             id=session.id,
@@ -44,6 +54,7 @@ class SessionService:
     async def create_session(self, base_url: str) -> SessionResponse:
         """Create a new session and return the API response with the webhook URL."""
         session = await self._repo.create_session()
+        logger.info("Session created", extra={"session_id": str(session.id)})
         return self._build_session_response(session, base_url)
 
     async def get_session(self, session_id: UUID, base_url: str) -> SessionResponse:
@@ -58,6 +69,7 @@ class SessionService:
         deleted = await self._repo.delete_session(session_id)
         if not deleted:
             raise ValueError(f"Session {session_id} not found")
+        logger.info("Session deleted", extra={"session_id": str(session_id)})
 
     async def record_request(
         self,
@@ -82,7 +94,7 @@ class SessionService:
             raise ValueError(f"Session {session_id} not found")
 
     async def get_requests(self, session_id: UUID) -> list[WebhookRequestResponse]:
-        """Return all recorded requests for the session, or raise ValueError if not found."""
+        """Return all recorded requests, or raise ValueError if session not found."""
         requests = await self._repo.get_requests(session_id)
         if requests is None:
             raise ValueError(f"Session {session_id} not found")
@@ -95,7 +107,7 @@ class SessionService:
         ]
 
     async def clear_requests(self, session_id: UUID) -> None:
-        """Clear all recorded requests for the session, or raise ValueError if not found."""
+        """Clear all recorded requests, or raise ValueError if session not found."""
         cleared = await self._repo.clear_requests(session_id)
         if not cleared:
             raise ValueError(f"Session {session_id} not found")

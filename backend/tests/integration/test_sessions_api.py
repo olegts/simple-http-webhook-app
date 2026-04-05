@@ -7,7 +7,6 @@ from uuid import UUID
 
 import pytest
 
-
 UNKNOWN_ID = "00000000-0000-0000-0000-000000000000"
 
 
@@ -122,7 +121,9 @@ class TestReceiveWebhook:
         ("text/plain", b"raw text"),
         (None, b""),
     ])
-    async def test_accepts_any_content_type(self, http_client, content_type, body) -> None:
+    async def test_accepts_any_content_type(
+        self, http_client, content_type, body
+    ) -> None:
         """Webhook endpoint must accept any content-type — core NFR."""
         session_id = (await http_client.post("/api/v1/sessions")).json()["id"]
         headers = {"content-type": content_type} if content_type else {}
@@ -146,7 +147,8 @@ class TestListRequests:
             content=b'{"event": "order.created"}',
             headers={"content-type": "application/json", "x-webhook-secret": "abc"},
         )
-        requests = (await http_client.get(f"/api/v1/sessions/{session_id}/requests")).json()
+        url = f"/api/v1/sessions/{session_id}/requests"
+        requests = (await http_client.get(url)).json()
         assert len(requests) == 1
         assert requests[0]["body"] == '{"event": "order.created"}'
         assert requests[0]["headers"]["x-webhook-secret"] == "abc"
@@ -156,7 +158,8 @@ class TestListRequests:
     async def test_response_shape_has_required_fields(self, http_client) -> None:
         session_id = (await http_client.post("/api/v1/sessions")).json()["id"]
         await http_client.post(f"/api/v1/sessions/{session_id}/requests", content=b"x")
-        req = (await http_client.get(f"/api/v1/sessions/{session_id}/requests")).json()[0]
+        url = f"/api/v1/sessions/{session_id}/requests"
+        req = (await http_client.get(url)).json()[0]
         assert "id" in req
         assert "received_at" in req
         assert "method" in req
@@ -171,17 +174,21 @@ class TestListRequests:
             content=b'{"order_id": 42, "amount": 99.99}',
             headers={"content-type": "application/json"},
         )
-        req = (await http_client.get(f"/api/v1/sessions/{session_id}/requests")).json()[0]
+        url = f"/api/v1/sessions/{session_id}/requests"
+        req = (await http_client.get(url)).json()[0]
         assert req["body_json"] == {"order_id": 42, "amount": 99.99}
 
-    async def test_body_json_is_null_for_non_json_content_type(self, http_client) -> None:
+    async def test_body_json_is_null_for_non_json_content_type(
+        self, http_client
+    ) -> None:
         session_id = (await http_client.post("/api/v1/sessions")).json()["id"]
         await http_client.post(
             f"/api/v1/sessions/{session_id}/requests",
             content=b"plain text",
             headers={"content-type": "text/plain"},
         )
-        req = (await http_client.get(f"/api/v1/sessions/{session_id}/requests")).json()[0]
+        url = f"/api/v1/sessions/{session_id}/requests"
+        req = (await http_client.get(url)).json()[0]
         assert req["body_json"] is None
 
     async def test_body_json_is_null_for_malformed_json(self, http_client) -> None:
@@ -191,7 +198,8 @@ class TestListRequests:
             content=b"not valid json",
             headers={"content-type": "application/json"},
         )
-        req = (await http_client.get(f"/api/v1/sessions/{session_id}/requests")).json()[0]
+        url = f"/api/v1/sessions/{session_id}/requests"
+        req = (await http_client.get(url)).json()[0]
         assert req["body_json"] is None
 
     async def test_returns_404_for_unknown_session(self, http_client) -> None:
@@ -209,7 +217,8 @@ class TestClearRequests:
         session_id = (await http_client.post("/api/v1/sessions")).json()["id"]
         await http_client.post(f"/api/v1/sessions/{session_id}/requests", content=b"x")
         await http_client.delete(f"/api/v1/sessions/{session_id}/requests")
-        requests = (await http_client.get(f"/api/v1/sessions/{session_id}/requests")).json()
+        url = f"/api/v1/sessions/{session_id}/requests"
+        requests = (await http_client.get(url)).json()
         assert requests == []
 
     async def test_request_count_reset_after_clear(self, http_client) -> None:

@@ -6,18 +6,15 @@ No business logic here.
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Request, status
 
 from app.core.config import settings
 from app.core.dependencies import get_session_service
+from app.core.exceptions import not_found
 from app.models.session import SessionResponse, WebhookRequestResponse
 from app.services.session_service import SessionService
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
-
-
-def _not_found(exc: ValueError) -> HTTPException:
-    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
 
 
 @router.post(
@@ -49,7 +46,7 @@ async def get_session(
     try:
         return await service.get_session(session_id, base_url=settings.base_url)
     except ValueError as e:
-        raise _not_found(e)
+        raise not_found(e)
 
 
 @router.delete(
@@ -65,11 +62,12 @@ async def delete_session(
     try:
         await service.delete_session(session_id)
     except ValueError as e:
-        raise _not_found(e)
+        raise not_found(e)
 
 
 @router.post(
     "/{session_id}/requests",
+    response_model=dict[str, str],
     summary="Record incoming webhook",
     description=(
         "Webhook receive endpoint — point any HTTP client here. "
@@ -81,7 +79,7 @@ async def receive_webhook(
     session_id: UUID,
     request: Request,
     service: SessionService = Depends(get_session_service),
-) -> dict:
+) -> dict[str, str]:
     body = await request.body()
     try:
         await service.record_request(
@@ -91,7 +89,7 @@ async def receive_webhook(
             body=body,
         )
     except ValueError as e:
-        raise _not_found(e)
+        raise not_found(e)
     # Always 200 — webhook senders must not see errors or they will retry
     return {"status": "recorded"}
 
@@ -109,14 +107,17 @@ async def list_requests(
     try:
         return await service.get_requests(session_id)
     except ValueError as e:
-        raise _not_found(e)
+        raise not_found(e)
 
 
 @router.delete(
     "/{session_id}/requests",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Clear all requests",
-    description="Remove all recorded requests for the session. Session itself is preserved.",
+    description=(
+        "Remove all recorded requests for the session. "
+        "Session itself is preserved."
+    ),
 )
 async def clear_requests(
     session_id: UUID,
@@ -125,4 +126,4 @@ async def clear_requests(
     try:
         await service.clear_requests(session_id)
     except ValueError as e:
-        raise _not_found(e)
+        raise not_found(e)

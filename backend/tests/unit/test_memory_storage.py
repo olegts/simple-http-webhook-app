@@ -115,7 +115,8 @@ class TestAddRequest:
         repo = InMemorySessionRepository()
         session = await repo.create_session()
         for _ in range(3):
-            await repo.add_request(session.id, WebhookRequest(method="POST", headers={}, body="x"))
+            req = WebhookRequest(method="POST", headers={}, body="x")
+            await repo.add_request(session.id, req)
         stored = await repo.get_session(session.id)
         assert stored is not None
         assert stored.request_count == 3
@@ -147,7 +148,8 @@ class TestGetRequests:
         """Mutations to the returned list must not affect internal storage."""
         repo = InMemorySessionRepository()
         session = await repo.create_session()
-        await repo.add_request(session.id, WebhookRequest(method="POST", headers={}, body="x"))
+        req = WebhookRequest(method="POST", headers={}, body="x")
+        await repo.add_request(session.id, req)
         result = await repo.get_requests(session.id)
         assert result is not None
         result.clear()
@@ -170,7 +172,8 @@ class TestClearRequests:
     async def test_removes_all_requests(self) -> None:
         repo = InMemorySessionRepository()
         session = await repo.create_session()
-        await repo.add_request(session.id, WebhookRequest(method="POST", headers={}, body="x"))
+        req = WebhookRequest(method="POST", headers={}, body="x")
+        await repo.add_request(session.id, req)
         await repo.clear_requests(session.id)
         result = await repo.get_requests(session.id)
         assert result == []
@@ -178,7 +181,8 @@ class TestClearRequests:
     async def test_resets_request_count_to_zero(self) -> None:
         repo = InMemorySessionRepository()
         session = await repo.create_session()
-        await repo.add_request(session.id, WebhookRequest(method="POST", headers={}, body="x"))
+        req = WebhookRequest(method="POST", headers={}, body="x")
+        await repo.add_request(session.id, req)
         await repo.clear_requests(session.id)
         stored = await repo.get_session(session.id)
         assert stored is not None
