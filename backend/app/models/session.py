@@ -6,6 +6,7 @@ internal fields that aren't part of the public contract.
 """
 
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
@@ -49,3 +50,6 @@ class WebhookRequestResponse(BaseModel):
     headers: dict[str, str]
     body: str
     content_type: str | None
+    # Pre-parsed body when content-type is application/json and body is valid JSON;
+    # None for non-JSON content-types or malformed JSON bodies
+    body_json: Any | None = None

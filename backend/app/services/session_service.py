@@ -4,10 +4,26 @@ Orchestrates repository operations and builds API response models.
 Has no knowledge of HTTP — that belongs in the router layer.
 """
 
+import json
+from typing import Any
 from uuid import UUID
 
 from app.models.session import Session, WebhookRequest, WebhookRequestResponse, SessionResponse
 from app.storage.base import SessionRepository
+
+
+def _parse_json_body(body: str, content_type: str | None) -> Any | None:
+    """Attempt to parse body as JSON when content-type indicates JSON.
+
+    Returns None for non-JSON content-types or when the body is not valid JSON,
+    so clients can always rely on the field being either a parsed value or null.
+    """
+    if content_type and "application/json" in content_type:
+        try:
+            return json.loads(body)
+        except ValueError:
+            return None
+    return None
 
 
 class SessionService:
@@ -70,7 +86,13 @@ class SessionService:
         requests = await self._repo.get_requests(session_id)
         if requests is None:
             raise ValueError(f"Session {session_id} not found")
-        return [WebhookRequestResponse(**r.model_dump()) for r in requests]
+        return [
+            WebhookRequestResponse(
+                **r.model_dump(),
+                body_json=_parse_json_body(r.body, r.content_type),
+            )
+            for r in requests
+        ]
 
     async def clear_requests(self, session_id: UUID) -> None:
         """Clear all recorded requests for the session, or raise ValueError if not found."""

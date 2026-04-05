@@ -9,7 +9,7 @@ from uuid import uuid4
 import pytest
 
 from app.models.session import Session, WebhookRequest
-from app.services.session_service import SessionService
+from app.services.session_service import SessionService, _parse_json_body
 
 
 class TestCreateSession:
@@ -187,6 +187,31 @@ class TestGetRequests:
 
         with pytest.raises(ValueError, match="not found"):
             await service.get_requests(uuid4())
+
+
+class TestParseJsonBody:
+    def test_returns_parsed_dict_for_json_content_type(self) -> None:
+        result = _parse_json_body('{"key": "value"}', "application/json")
+        assert result == {"key": "value"}
+
+    def test_returns_parsed_list_for_json_array(self) -> None:
+        result = _parse_json_body('[1, 2, 3]', "application/json")
+        assert result == [1, 2, 3]
+
+    def test_returns_none_for_non_json_content_type(self) -> None:
+        assert _parse_json_body('{"key": "value"}', "text/plain") is None
+
+    def test_returns_none_when_content_type_is_none(self) -> None:
+        assert _parse_json_body('{"key": "value"}', None) is None
+
+    def test_returns_none_for_invalid_json_body(self) -> None:
+        """Malformed JSON with JSON content-type must not raise — return None."""
+        assert _parse_json_body("not valid json", "application/json") is None
+
+    def test_handles_json_content_type_with_charset(self) -> None:
+        """application/json; charset=utf-8 must also be parsed."""
+        result = _parse_json_body('{"x": 1}', "application/json; charset=utf-8")
+        assert result == {"x": 1}
 
 
 class TestClearRequests:

@@ -164,6 +164,36 @@ class TestListRequests:
         assert "body" in req
         assert "content_type" in req
 
+    async def test_body_json_populated_for_json_content_type(self, http_client) -> None:
+        session_id = (await http_client.post("/api/v1/sessions")).json()["id"]
+        await http_client.post(
+            f"/api/v1/sessions/{session_id}/requests",
+            content=b'{"order_id": 42, "amount": 99.99}',
+            headers={"content-type": "application/json"},
+        )
+        req = (await http_client.get(f"/api/v1/sessions/{session_id}/requests")).json()[0]
+        assert req["body_json"] == {"order_id": 42, "amount": 99.99}
+
+    async def test_body_json_is_null_for_non_json_content_type(self, http_client) -> None:
+        session_id = (await http_client.post("/api/v1/sessions")).json()["id"]
+        await http_client.post(
+            f"/api/v1/sessions/{session_id}/requests",
+            content=b"plain text",
+            headers={"content-type": "text/plain"},
+        )
+        req = (await http_client.get(f"/api/v1/sessions/{session_id}/requests")).json()[0]
+        assert req["body_json"] is None
+
+    async def test_body_json_is_null_for_malformed_json(self, http_client) -> None:
+        session_id = (await http_client.post("/api/v1/sessions")).json()["id"]
+        await http_client.post(
+            f"/api/v1/sessions/{session_id}/requests",
+            content=b"not valid json",
+            headers={"content-type": "application/json"},
+        )
+        req = (await http_client.get(f"/api/v1/sessions/{session_id}/requests")).json()[0]
+        assert req["body_json"] is None
+
     async def test_returns_404_for_unknown_session(self, http_client) -> None:
         response = await http_client.get(f"/api/v1/sessions/{UNKNOWN_ID}/requests")
         assert response.status_code == 404
