@@ -1,0 +1,129 @@
+.row {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.summary {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1.25rem;
+  background: none;
+  border: none;
+  text-align: left;
+  transition: background 0.1s;
+}
+
+.summary:hover {
+  background: rgba(0, 0, 0, 0.03);
+}
+
+/* Method badges */
+.method {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #fff;
+  min-width: 58px;
+  text-align: center;
+}
+
+.post   { background: #198754; }
+.get    { background: #0d6efd; }
+.delete { background: #dc3545; }
+.put    { background: #fd7e14; }
+.patch  { background: #6f42c1; }
+.other  { background: #6c757d; }
+
+.timestamp {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--color-muted);
+}
+
+.contentType {
+  font-size: 0.78rem;
+  color: var(--color-muted);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  padding: 0.1rem 0.45rem;
+}
+
+.chevron {
+  margin-left: auto;
+  font-size: 0.7rem;
+  color: var(--color-muted);
+}
+
+/* Expanded detail panel */
+.detail {
+  padding: 0 1.25rem 1rem;
+  background: var(--color-bg);
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.sectionTitle {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-muted);
+}
+
+.table {
+  border-collapse: collapse;
+  font-size: 0.82rem;
+  width: 100%;
+}
+
+.table tr:nth-child(odd) {
+  background: var(--color-surface);
+}
+
+.headerKey {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  padding: 0.25rem 0.5rem;
+  color: var(--color-text);
+  white-space: nowrap;
+  width: 35%;
+}
+
+.headerVal {
+  font-family: var(--font-mono);
+  padding: 0.25rem 0.5rem;
+  color: var(--color-muted);
+  word-break: break-all;
+}
+
+.body {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 0.75rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--color-text);
+  max-height: 300px;
+  overflow-y: auto;
+}

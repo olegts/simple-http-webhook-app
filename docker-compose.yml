@@ -1,0 +1,19 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      - BASE_URL=http://localhost:8000
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # In Docker, the browser fetches from the host — use localhost:8000
+        VITE_API_URL: http://localhost:8000/api/v1
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
