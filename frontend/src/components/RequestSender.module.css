@@ -21,17 +21,6 @@
   margin-bottom: 0.75rem;
 }
 
-.method {
-  padding: 0.45rem 0.6rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-bg);
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--color-text);
-  min-width: 90px;
-}
-
 .contentType {
   flex: 1;
   padding: 0.45rem 0.75rem;
