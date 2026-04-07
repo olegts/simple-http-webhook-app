@@ -12,6 +12,7 @@ export function SessionPage() {
   const navigate = useNavigate();
   const [session, setSession] = useState<Session | null>(null);
   const [requests, setRequests] = useState<WebhookRequest[]>([]);
+  const [clearError, setClearError] = useState<string | null>(null);
 
   // Load initial session data; redirect to home on 404
   useEffect(() => {
@@ -21,31 +22,44 @@ export function SessionPage() {
       .catch(() => navigate("/"));
   }, [sessionId, navigate]);
 
-  // Poll for new requests every 2s — simple and works without WebSockets
+  // Poll for new requests every 2s — abort the previous in-flight request on each tick
   useEffect(() => {
     if (!sessionId) return;
+    let controller = new AbortController();
     const poll = setInterval(() => {
-      getRequests(sessionId)
+      controller.abort();
+      controller = new AbortController();
+      getRequests(sessionId, controller.signal)
         .then(setRequests)
-        .catch(() => {
-          // Stop polling on session gone (404)
+        .catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === "AbortError") return;
+          // Stop polling when session is gone (404)
           clearInterval(poll);
           navigate("/");
         });
     }, 2000);
-    return () => clearInterval(poll);
+    return () => {
+      clearInterval(poll);
+      controller.abort();
+    };
   }, [sessionId, navigate]);
 
   const handleClear = async () => {
     if (!sessionId) return;
-    await clearRequests(sessionId);
-    setRequests([]);
+    try {
+      await clearRequests(sessionId);
+      setRequests([]);
+      setClearError(null);
+    } catch {
+      setClearError("Failed to clear requests. Please try again.");
+    }
   };
 
-  if (!session) return null;
+  if (!session) return <div className={styles.loading}>Loading…</div>;
 
   return (
     <div className={styles.page}>
+      {clearError && <p className={styles.error}>{clearError}</p>}
       <SessionHeader session={session} requestCount={requests.length} />
       <div className={styles.content}>
         <RequestSender webhookUrl={session.url} />

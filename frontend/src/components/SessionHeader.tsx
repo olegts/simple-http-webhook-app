@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import type { Session } from "../types/api";
 import styles from "./SessionHeader.module.css";
 
@@ -9,12 +9,21 @@ interface Props {
 
 export function SessionHeader({ session, requestCount }: Props) {
   const [copied, setCopied] = useState(false);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Clear any pending reset timer on unmount to prevent state updates on dead component
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current !== null) clearTimeout(timeoutRef.current);
+    };
+  }, []);
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(session.url);
     setCopied(true);
+    if (timeoutRef.current !== null) clearTimeout(timeoutRef.current);
     // Reset "Copied!" feedback after 2s
-    setTimeout(() => setCopied(false), 2000);
+    timeoutRef.current = setTimeout(() => setCopied(false), 2000);
   };
 
   return (

@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import type { WebhookRequest } from "../types/api";
 import { RequestRow } from "./RequestRow";
 import styles from "./RequestGrid.module.css";
@@ -8,6 +9,9 @@ interface Props {
 }
 
 export function RequestGrid({ requests, onClear }: Props) {
+  // Avoid re-creating the reversed array on every render
+  const reversed = useMemo(() => [...requests].reverse(), [requests]);
+
   return (
     <div className={styles.grid}>
       <div className={styles.header}>
@@ -27,7 +31,7 @@ export function RequestGrid({ requests, onClear }: Props) {
       ) : (
         <div className={styles.list}>
           {/* Newest first */}
-          {[...requests].reverse().map((req) => (
+          {reversed.map((req) => (
             <RequestRow key={req.id} request={req} />
           ))}
         </div>

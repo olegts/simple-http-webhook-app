@@ -15,8 +15,11 @@ export async function getSession(id: string): Promise<Session> {
   return res.json() as Promise<Session>;
 }
 
-export async function getRequests(sessionId: string): Promise<WebhookRequest[]> {
-  const res = await fetch(`${BASE_URL}/sessions/${sessionId}/requests`);
+export async function getRequests(
+  sessionId: string,
+  signal?: AbortSignal,
+): Promise<WebhookRequest[]> {
+  const res = await fetch(`${BASE_URL}/sessions/${sessionId}/requests`, { signal });
   if (!res.ok) throw new Error(`Failed to fetch requests: ${res.status}`);
   return res.json() as Promise<WebhookRequest[]>;
 }
@@ -33,4 +36,20 @@ export async function deleteSession(sessionId: string): Promise<void> {
     method: "DELETE",
   });
   if (!res.ok) throw new Error(`Failed to delete session: ${res.status}`);
+}
+
+// Sends a test POST to the webhook URL via a relative path so it goes through
+// the Vite proxy (dev) or nginx (prod) — avoids CORS preflight.
+export async function sendTestRequest(
+  webhookUrl: string,
+  contentType: string,
+  body: string,
+): Promise<{ status: number; statusText: string }> {
+  const relativeUrl = new URL(webhookUrl).pathname;
+  const res = await fetch(relativeUrl, {
+    method: "POST",
+    headers: contentType ? { "Content-Type": contentType } : {},
+    body: body || undefined,
+  });
+  return { status: res.status, statusText: res.statusText };
 }

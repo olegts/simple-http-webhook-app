@@ -70,8 +70,9 @@ export async function createSession(): Promise<Session> {
   return res.json();
 }
 
-export async function getRequests(sessionId: string): Promise<WebhookRequest[]> {
-  const res = await fetch(`${BASE_URL}/sessions/${sessionId}/requests`);
+// signal: optional AbortSignal — pass one from AbortController to cancel in-flight polls
+export async function getRequests(sessionId: string, signal?: AbortSignal): Promise<WebhookRequest[]> {
+  const res = await fetch(`${BASE_URL}/sessions/${sessionId}/requests`, { signal });
   if (!res.ok) throw new Error(`Failed to fetch requests: ${res.status}`);
   return res.json();
 }
@@ -79,6 +80,22 @@ export async function getRequests(sessionId: string): Promise<WebhookRequest[]> 
 export async function clearRequests(sessionId: string): Promise<void> {
   const res = await fetch(`${BASE_URL}/sessions/${sessionId}/requests`, { method: "DELETE" });
   if (!res.ok) throw new Error(`Failed to clear requests: ${res.status}`);
+}
+
+// Sends a test POST to the webhook URL via a relative path so it goes through
+// the Vite proxy (dev) or nginx (prod) — avoids CORS preflight.
+export async function sendTestRequest(
+  webhookUrl: string,
+  contentType: string,
+  body: string,
+): Promise<{ status: number; statusText: string }> {
+  const relativeUrl = new URL(webhookUrl).pathname;
+  const res = await fetch(relativeUrl, {
+    method: "POST",
+    headers: contentType ? { "Content-Type": contentType } : {},
+    body: body || undefined,
+  });
+  return { status: res.status, statusText: res.statusText };
 }
 ```
 
@@ -114,36 +131,57 @@ export interface WebhookRequest {
 ```tsx
 // frontend/src/pages/SessionPage.tsx
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import { getRequests, clearRequests } from "../api/webhookApi";
-import { RequestGrid } from "../components/RequestGrid";
-import type { WebhookRequest } from "../types/api";
+import { useParams, useNavigate } from "react-router-dom";
+import { getSession, getRequests, clearRequests } from "../api/webhookApi";
+import type { Session, WebhookRequest } from "../types/api";
 
 export function SessionPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
+  const navigate = useNavigate();
+  const [session, setSession] = useState<Session | null>(null);
   const [requests, setRequests] = useState<WebhookRequest[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [clearError, setClearError] = useState<string | null>(null);
 
-  // Poll for new requests every 2 seconds — simple and works without WebSockets
+  // Load session on mount; redirect to home on 404
   useEffect(() => {
     if (!sessionId) return;
-    const poll = setInterval(async () => {
-      try {
-        setRequests(await getRequests(sessionId));
-      } catch (e) {
-        setError("Failed to load requests");
-      }
+    getSession(sessionId).then(setSession).catch(() => navigate("/"));
+  }, [sessionId, navigate]);
+
+  // Poll every 2s — abort any previous in-flight request before issuing the next
+  useEffect(() => {
+    if (!sessionId) return;
+    let controller = new AbortController();
+    const poll = setInterval(() => {
+      controller.abort();
+      controller = new AbortController();
+      getRequests(sessionId, controller.signal)
+        .then(setRequests)
+        .catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === "AbortError") return;
+          clearInterval(poll);
+          navigate("/");  // Session gone (404) — go home
+        });
     }, 2000);
-    return () => clearInterval(poll);  // Cleanup on unmount
-  }, [sessionId]);
+    return () => { clearInterval(poll); controller.abort(); };
+  }, [sessionId, navigate]);
 
   const handleClear = async () => {
-    await clearRequests(sessionId!);
-    setRequests([]);
+    if (!sessionId) return;
+    try {
+      await clearRequests(sessionId);
+      setRequests([]);
+      setClearError(null);
+    } catch {
+      // Do NOT clear local state — backend operation failed
+      setClearError("Failed to clear requests. Please try again.");
+    }
   };
 
-  if (error) return <div>Error: {error}</div>;
-  return <RequestGrid requests={requests} onClear={handleClear} />;
+  // Show loading state while session data is in-flight (prevents blank flash)
+  if (!session) return <div>Loading…</div>;
+
+  return (/* ... render with session, requests, clearError ... */);
 }
 ```
 
@@ -153,6 +191,7 @@ export function SessionPage() {
 
 ```tsx
 // frontend/src/components/RequestGrid.tsx
+import { useMemo } from "react";
 import type { WebhookRequest } from "../types/api";
 
 interface Props {
@@ -162,12 +201,15 @@ interface Props {
 
 // Functional component with typed props — no class components
 export function RequestGrid({ requests, onClear }: Props) {
+  // useMemo avoids re-creating the reversed array on every render
+  const reversed = useMemo(() => [...requests].reverse(), [requests]);
+
   return (
     <div>
       <button onClick={onClear}>Clear</button>
       {/* Newest first */}
       <div style={{ overflowY: "auto", maxHeight: "80vh" }}>
-        {[...requests].reverse().map((req) => (
+        {reversed.map((req) => (
           <RequestRow key={req.id} request={req} />
         ))}
       </div>
@@ -215,6 +257,10 @@ const apiUrl = import.meta.env.VITE_API_URL;
 | `any` type | Proper TypeScript types from `types/api.ts` | Type safety |
 | Redux for simple state | `useState` | KISS — no need for global state |
 | WebSockets initially | Polling every 2s | Simpler, works for MVP |
+| `return null` on loading | Show a loading indicator | Prevents blank flash; users see feedback |
+| Optimistic clear on API error | Only clear state on success | If the backend fails, local state must stay in sync |
+| Unguarded `setInterval` polls | Use `AbortController` per tick | Prevents stale responses piling up when backend is slow |
+| `[...arr].reverse()` in render | `useMemo(() => [...arr].reverse(), [arr])` | Avoids unnecessary array allocation every render |
 
 ---
 
@@ -227,7 +273,20 @@ const apiUrl = import.meta.env.VITE_API_URL;
 | Build | `npm run build` |
 | Type check | `npm run typecheck` |
 | Lint | `npm run lint` |
-| Test | `npm run test` |
+| Test (watch) | `npm run test` |
+| Test (CI / one-shot) | `npx vitest run` |
+| Test + coverage | `npm run test:coverage` |
+
+**Testing stack**: Vitest 3 + React Testing Library + jsdom. Setup file: `src/setupTests.ts` (extends `@testing-library/jest-dom/vitest`).
+
+**Fake timer pattern** for polling tests — only fake `setInterval` so RTL's `waitFor`/`findBy*` still work:
+```tsx
+beforeEach(() => vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] }));
+afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
+
+// Advance a poll tick and flush async state update:
+await act(async () => { vi.advanceTimersByTime(2001); });
+```
 
 ---
 

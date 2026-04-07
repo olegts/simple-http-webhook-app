@@ -70,8 +70,8 @@ async def delete_session(
     response_model=dict[str, str],
     summary="Record incoming webhook",
     description=(
-        "Webhook receive endpoint — point any HTTP client here. "
-        "Accepts any method, content-type, headers, and body. "
+        "Webhook receive endpoint — point any HTTP POST client here. "
+        "Accepts any content-type, headers, and body. "
         "Always returns 200 so senders do not retry delivery."
     ),
 )
